@@ -30,8 +30,12 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env & signing/service account files
+.env
+.env.*
+!.env.example
+*service-account*.json
+play-store-key.json
 
 # typescript
 *.tsbuildinfo

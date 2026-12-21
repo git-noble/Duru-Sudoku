@@ -28,6 +28,13 @@ import {
 } from '../sudoku.ts';
 import { TRANSLATIONS } from '../../i18n/translations.ts';
 import { getThemePalette, PALETTE_SWATCHES } from '../../theme/colors.ts';
+import {
+  DEFAULT_SETTINGS,
+  parseLegacyStats,
+  parseSavedGame,
+  parseSettings,
+  parseStats,
+} from '../../storage/gameParsers.ts';
 
 function isValidStandardGrid(board, mode) {
   const { gridSize, maxDigit, boxRows, boxCols, cellCount } = getModeConfig(mode);
@@ -287,5 +294,83 @@ describe('Duru Sudoku v2.0 engine', () => {
       assert.equal(getThemePalette(paletteId, 'light').mode, 'light');
       assert.equal(getThemePalette(paletteId, 'dark').mode, 'dark');
     }
+  });
+
+  it('validates AsyncStorage payloads and migrates v1 saved games and stats safely', () => {
+    const { puzzle, solution } = generatePuzzle('easy', 'classic9');
+    const legacyGameJson = JSON.stringify({
+      puzzle,
+      solution,
+      board: [...puzzle],
+      notes: createEmptyNotes('classic9'),
+      difficulty: 'easy',
+      elapsedSeconds: 42,
+      mistakes: 1,
+      hintsUsed: 2,
+      isCompleted: false,
+    });
+    const migratedGame = parseSavedGame(legacyGameJson);
+    assert.ok(migratedGame !== null);
+    assert.equal(migratedGame.mode, 'classic9');
+    assert.equal(migratedGame.elapsedSeconds, 42);
+
+    // Reject corrupt note element, invalid mode, negative/NaN fields
+    const badNotes = createEmptyNotes('classic9');
+    badNotes[0] = null;
+    assert.equal(
+      parseSavedGame(JSON.stringify({ ...migratedGame, notes: badNotes })),
+      null
+    );
+    assert.equal(
+      parseSavedGame(JSON.stringify({ ...migratedGame, mode: 'unknown99' })),
+      null
+    );
+    assert.equal(parseSavedGame('{not-json'), null);
+
+    // Samurai void cell validation
+    const sam = generatePuzzle('easy', 'samurai');
+    const validSam = parseSavedGame(
+      JSON.stringify({
+        mode: 'samurai',
+        puzzle: sam.puzzle,
+        solution: sam.solution,
+        board: [...sam.puzzle],
+        notes: createEmptyNotes('samurai'),
+        difficulty: 'easy',
+        elapsedSeconds: -5,
+        mistakes: 0,
+        hintsUsed: 0,
+        isCompleted: false,
+      })
+    );
+    assert.ok(validSam !== null);
+    assert.equal(validSam.elapsedSeconds, 0);
+
+    // Corrupt void cell in Samurai should fail
+    const badSamPuzzle = [...sam.puzzle];
+    badSamPuzzle[9] = 1; // index 9 is void (-1)
+    assert.equal(
+      parseSavedGame(JSON.stringify({ ...validSam, puzzle: badSamPuzzle })),
+      null
+    );
+
+    // Settings & Stats sanitization + v1 migration
+    assert.deepEqual(parseSettings('["invalid-array"]'), DEFAULT_SETTINGS);
+    assert.equal(parseSettings(JSON.stringify({ colorPalette: 'ocean', hapticsEnabled: false })).colorPalette, 'ocean');
+    assert.equal(parseSettings(JSON.stringify({ colorPalette: 'neon' })).colorPalette, 'classic');
+
+    const legacyStats = parseLegacyStats(
+      JSON.stringify({
+        easy: { gamesWon: 3, bestTimeSeconds: 95, currentStreak: 2 },
+        hard: { gamesWon: -1, bestTimeSeconds: 'bad', currentStreak: 1 },
+      })
+    );
+    assert.equal(legacyStats.classic9.easy.gamesWon, 3);
+    assert.equal(legacyStats.classic9.easy.bestTimeSeconds, 95);
+    assert.equal(legacyStats.classic9.hard.gamesWon, 0);
+    assert.equal(legacyStats.classic9.hard.bestTimeSeconds, null);
+
+    const corruptV2Stats = parseStats(JSON.stringify({ samurai: 'corrupt' }));
+    assert.equal(corruptV2Stats.samurai.easy.gamesWon, 0);
   });
 });

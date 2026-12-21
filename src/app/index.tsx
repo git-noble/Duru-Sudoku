@@ -367,6 +367,7 @@ export default function SudokuScreen() {
         </View>
       ) : (
         <ScrollView
+          nestedScrollEnabled
           contentContainerStyle={[
             styles.portraitBody,
             { paddingHorizontal: isTablet ? 28 : 12 },

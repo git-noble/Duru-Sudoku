@@ -279,10 +279,15 @@ export function SudokuBoard({
       {needsScroll ? (
         <ScrollView
           horizontal
+          nestedScrollEnabled
           showsHorizontalScrollIndicator
           contentContainerStyle={styles.scrollCenter}
         >
-          <ScrollView showsVerticalScrollIndicator contentContainerStyle={styles.scrollCenter}>
+          <ScrollView
+            nestedScrollEnabled
+            showsVerticalScrollIndicator
+            contentContainerStyle={styles.scrollCenter}
+          >
             {gridElement}
           </ScrollView>
         </ScrollView>
