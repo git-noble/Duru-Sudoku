@@ -9,14 +9,17 @@ import {
   createEmptyNotes,
   generatePuzzle,
   getDigitCounts,
+  getExpectedDigitTotals,
+  getModeConfig,
   type Difficulty,
+  type GameMode,
   type GameMoveState,
   type MoveSnapshot,
 } from '@/engine/sudoku';
 import {
   clearStats,
+  createDefaultStats,
   DEFAULT_SETTINGS,
-  DEFAULT_STATS,
   loadSavedGame,
   loadSettings,
   loadStats,
@@ -31,11 +34,12 @@ const MAX_UNDO_HISTORY = 100;
 
 export function useSudokuGame() {
   const [isReady, setIsReady] = useState(false);
+  const [mode, setMode] = useState<GameMode>('classic9');
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [puzzle, setPuzzle] = useState<number[]>(() => new Array(81).fill(0));
   const [solution, setSolution] = useState<number[]>(() => new Array(81).fill(0));
   const [board, setBoard] = useState<number[]>(() => new Array(81).fill(0));
-  const [notes, setNotes] = useState<number[][]>(() => createEmptyNotes());
+  const [notes, setNotes] = useState<number[][]>(() => createEmptyNotes('classic9'));
   const [history, setHistory] = useState<MoveSnapshot[]>([]);
 
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
@@ -47,7 +51,7 @@ export function useSudokuGame() {
   const [hintsUsed, setHintsUsed] = useState(0);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [stats, setStats] = useState<AllStats>(DEFAULT_STATS);
+  const [stats, setStats] = useState<AllStats>(createDefaultStats);
   const [modalPauseCount, setModalPauseCount] = useState(0);
 
   const statsRecordedRef = useRef(false);
@@ -78,14 +82,15 @@ export function useSudokuGame() {
   );
 
   const startNewGame = useCallback(
-    (nextDifficulty: Difficulty) => {
-      const generated = generatePuzzle(nextDifficulty);
+    (nextDifficulty: Difficulty, nextMode: GameMode = mode) => {
+      const generated = generatePuzzle(nextDifficulty, nextMode);
       statsRecordedRef.current = false;
+      setMode(nextMode);
       setDifficulty(nextDifficulty);
       setPuzzle(generated.puzzle);
       setSolution(generated.solution);
       setBoard([...generated.puzzle]);
-      setNotes(createEmptyNotes());
+      setNotes(createEmptyNotes(nextMode));
       setHistory([]);
       setSelectedCell(null);
       setNotesMode(false);
@@ -96,13 +101,13 @@ export function useSudokuGame() {
       setHintsUsed(0);
       triggerHaptic('light');
     },
-    [triggerHaptic]
+    [mode, triggerHaptic]
   );
 
   const restartCurrentPuzzle = useCallback(() => {
     statsRecordedRef.current = false;
     setBoard([...puzzle]);
-    setNotes(createEmptyNotes());
+    setNotes(createEmptyNotes(mode));
     setHistory([]);
     setSelectedCell(null);
     setNotesMode(false);
@@ -112,7 +117,7 @@ export function useSudokuGame() {
     setMistakes(0);
     setHintsUsed(0);
     triggerHaptic('light');
-  }, [puzzle, triggerHaptic]);
+  }, [puzzle, mode, triggerHaptic]);
 
   // Initial load from AsyncStorage
   useEffect(() => {
@@ -124,6 +129,7 @@ export function useSudokuGame() {
         setStats(savedStats);
 
         if (savedGame) {
+          setMode(savedGame.mode);
           setDifficulty(savedGame.difficulty);
           setPuzzle(savedGame.puzzle);
           setSolution(savedGame.solution);
@@ -135,12 +141,13 @@ export function useSudokuGame() {
           setIsCompleted(savedGame.isCompleted);
           statsRecordedRef.current = savedGame.isCompleted;
         } else {
-          const generated = generatePuzzle('easy');
+          const generated = generatePuzzle('easy', 'classic9');
+          setMode('classic9');
           setDifficulty('easy');
           setPuzzle(generated.puzzle);
           setSolution(generated.solution);
           setBoard([...generated.puzzle]);
-          setNotes(createEmptyNotes());
+          setNotes(createEmptyNotes('classic9'));
         }
       })
       .finally(() => {
@@ -154,8 +161,10 @@ export function useSudokuGame() {
 
   const persistSnapshot = useCallback(
     (secondsToSave: number) => {
-      if (!isReady || puzzle.every((v) => v === 0)) return;
+      if (!isReady || puzzle.length !== getModeConfig(mode).cellCount) return;
+      if (puzzle.every((v) => v <= 0)) return;
       saveGame({
+        mode,
         puzzle,
         solution,
         board,
@@ -167,21 +176,18 @@ export function useSudokuGame() {
         isCompleted,
       });
     },
-    [isReady, puzzle, solution, board, notes, difficulty, mistakes, hintsUsed, isCompleted]
+    [isReady, mode, puzzle, solution, board, notes, difficulty, mistakes, hintsUsed, isCompleted]
   );
 
-  // Save immediately on structural progress or pause/completion changes
   useEffect(() => {
     persistSnapshot(elapsedRef.current);
   }, [persistSnapshot, isPaused]);
 
-  // Throttled save for elapsedSeconds (every 10 seconds instead of every 1 second)
   useEffect(() => {
     if (!isReady || elapsedSeconds === 0 || elapsedSeconds % 10 !== 0) return;
     persistSnapshot(elapsedSeconds);
   }, [isReady, elapsedSeconds, persistSnapshot]);
 
-  // Pause automatically and flush save when app moves to background
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') {
@@ -194,7 +200,6 @@ export function useSudokuGame() {
     return () => sub.remove();
   }, [isCompleted, persistSnapshot]);
 
-  // Timer tick
   useEffect(() => {
     if (!isReady || isPaused || isCompleted || modalPauseCount > 0) return;
     const interval = setInterval(() => {
@@ -203,33 +208,36 @@ export function useSudokuGame() {
     return () => clearInterval(interval);
   }, [isReady, isPaused, isCompleted, modalPauseCount]);
 
-  // Record win stats once when solved
   useEffect(() => {
     if (!isReady || !isCompleted || statsRecordedRef.current) return;
     statsRecordedRef.current = true;
     triggerHaptic('success');
 
     setStats((prev) => {
-      const current = prev[difficulty];
+      const current = prev[mode][difficulty];
       const nextBest =
         current.bestTimeSeconds === null
           ? elapsedSeconds
           : Math.min(current.bestTimeSeconds, elapsedSeconds);
       const updated: AllStats = {
         ...prev,
-        [difficulty]: {
-          gamesWon: current.gamesWon + 1,
-          bestTimeSeconds: nextBest,
-          currentStreak: current.currentStreak + 1,
+        [mode]: {
+          ...prev[mode],
+          [difficulty]: {
+            gamesWon: current.gamesWon + 1,
+            bestTimeSeconds: nextBest,
+            currentStreak: current.currentStreak + 1,
+          },
         },
       };
       saveStats(updated);
       return updated;
     });
-  }, [isReady, isCompleted, difficulty, elapsedSeconds, triggerHaptic]);
+  }, [isReady, isCompleted, mode, difficulty, elapsedSeconds, triggerHaptic]);
 
   const moveState: GameMoveState = useMemo(
     () => ({
+      mode,
       puzzle,
       solution,
       board,
@@ -239,7 +247,7 @@ export function useSudokuGame() {
       hintsUsed,
       isCompleted,
     }),
-    [puzzle, solution, board, notes, history, mistakes, hintsUsed, isCompleted]
+    [mode, puzzle, solution, board, notes, history, mistakes, hintsUsed, isCompleted]
   );
 
   const commitMoveState = useCallback((next: GameMoveState) => {
@@ -335,10 +343,18 @@ export function useSudokuGame() {
     setModalPauseCount((c) => Math.max(0, c - 1));
   }, []);
 
-  const digitCounts = useMemo(() => getDigitCounts(board, solution), [board, solution]);
+  const digitCounts = useMemo(
+    () => getDigitCounts(board, solution, mode),
+    [board, solution, mode]
+  );
+  const digitTotals = useMemo(
+    () => getExpectedDigitTotals(solution, mode),
+    [solution, mode]
+  );
 
   return {
     isReady,
+    mode,
     difficulty,
     puzzle,
     solution,
@@ -353,6 +369,7 @@ export function useSudokuGame() {
     hintsUsed,
     canUndo: history.length > 0,
     digitCounts,
+    digitTotals,
     settings,
     stats,
     setNotesMode,

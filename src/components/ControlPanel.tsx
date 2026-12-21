@@ -1,18 +1,26 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DIGITS } from '@/engine/sudoku';
+import {
+  formatSymbol,
+  getDigitsForMode,
+  getModeConfig,
+  type GameMode,
+} from '@/engine/sudoku';
 import { useI18n } from '@/i18n/I18nContext';
 import type { ThemePalette } from '@/theme/colors';
 
 interface ControlPanelProps {
+  mode: GameMode;
   layout: 'side' | 'bottom';
   isTablet: boolean;
   containerWidth?: number;
   notesMode: boolean;
   canUndo: boolean;
   isDisabled: boolean;
+  useLetters: boolean;
   digitCounts: Record<number, number>;
+  digitTotals: Record<number, number>;
   theme: ThemePalette;
   onUndo: () => void;
   onErase: () => void;
@@ -22,13 +30,16 @@ interface ControlPanelProps {
 }
 
 export function ControlPanel({
+  mode,
   layout,
   isTablet,
   containerWidth = 600,
   notesMode,
   canUndo,
   isDisabled,
+  useLetters,
   digitCounts,
+  digitTotals,
   theme,
   onUndo,
   onErase,
@@ -38,7 +49,25 @@ export function ControlPanel({
 }: ControlPanelProps) {
   const { t } = useI18n();
   const isSide = layout === 'side';
-  const wrapBottomPad = !isSide && containerWidth < 440;
+  const digits = useMemo(() => getDigitsForMode(mode), [mode]);
+  const maxDigit = getModeConfig(mode).maxDigit;
+
+  const sideCols = maxDigit === 16 ? 4 : 3;
+  const sideCellWidth = sideCols === 4 ? '23%' : '31.2%';
+  const sideAspectRatio = maxDigit === 16 ? 1.05 : maxDigit === 12 ? 1.28 : 1.05;
+
+  const bottomWrapMode =
+    maxDigit > 9 || (!isSide && containerWidth < 440);
+  const bottomWrapWidth =
+    maxDigit === 16
+      ? containerWidth >= 520
+        ? '11.4%'
+        : '23%'
+      : maxDigit === 12
+        ? containerWidth >= 460
+          ? '15.2%'
+          : '23%'
+        : '18%';
 
   return (
     <View style={[styles.container, isSide ? styles.containerSide : styles.containerBottom]}>
@@ -81,19 +110,24 @@ export function ControlPanel({
 
       {isSide ? (
         <View style={styles.padGrid}>
-          {DIGITS.map((digit) => {
-            const remaining = Math.max(0, 9 - (digitCounts[digit] ?? 0));
+          {digits.map((digit) => {
+            const total = digitTotals[digit] ?? maxDigit;
+            const remaining = Math.max(0, total - (digitCounts[digit] ?? 0));
             const completed = remaining === 0;
+            const symbol = formatSymbol(digit, mode, useLetters);
+
             return (
               <Pressable
                 key={digit}
                 disabled={isDisabled || completed}
                 onPress={() => onEnterDigit(digit)}
                 accessibilityRole="button"
-                accessibilityLabel={`${digit}`}
+                accessibilityLabel={symbol}
                 style={({ pressed }) => [
                   styles.padCellSide,
                   {
+                    width: sideCellWidth,
+                    aspectRatio: sideAspectRatio,
                     backgroundColor: completed ? theme.surfaceAlt : theme.surface,
                     borderColor: theme.border,
                     opacity: isDisabled ? 0.5 : completed ? 0.42 : pressed ? 0.75 : 1,
@@ -103,10 +137,13 @@ export function ControlPanel({
                 <Text
                   style={[
                     styles.padDigitSide,
-                    { color: completed ? theme.textMuted : theme.accent },
+                    {
+                      fontSize: maxDigit === 16 ? 24 : maxDigit === 12 ? 27 : 32,
+                      color: completed ? theme.textMuted : theme.accent,
+                    },
                   ]}
                 >
-                  {digit}
+                  {symbol}
                 </Text>
                 <Text style={[styles.padCount, { color: theme.textMuted }]}>{remaining}</Text>
               </Pressable>
@@ -114,21 +151,26 @@ export function ControlPanel({
           })}
         </View>
       ) : (
-        <View style={wrapBottomPad ? styles.padWrapBottom : styles.padRowBottom}>
-          {DIGITS.map((digit) => {
-            const remaining = Math.max(0, 9 - (digitCounts[digit] ?? 0));
+        <View style={bottomWrapMode ? styles.padWrapBottom : styles.padRowBottom}>
+          {digits.map((digit) => {
+            const total = digitTotals[digit] ?? maxDigit;
+            const remaining = Math.max(0, total - (digitCounts[digit] ?? 0));
             const completed = remaining === 0;
+            const symbol = formatSymbol(digit, mode, useLetters);
+
             return (
               <Pressable
                 key={digit}
                 disabled={isDisabled || completed}
                 onPress={() => onEnterDigit(digit)}
                 accessibilityRole="button"
-                accessibilityLabel={`${digit}`}
+                accessibilityLabel={symbol}
                 style={({ pressed }) => [
-                  wrapBottomPad ? styles.padCellWrap : styles.padCellBottom,
+                  bottomWrapMode
+                    ? [styles.padCellWrap, { width: bottomWrapWidth }]
+                    : styles.padCellBottom,
                   {
-                    height: isTablet ? 74 : 54,
+                    height: isTablet ? (maxDigit > 9 ? 58 : 74) : maxDigit > 9 ? 48 : 54,
                     backgroundColor: completed ? theme.surfaceAlt : theme.surface,
                     borderColor: theme.border,
                     opacity: isDisabled ? 0.5 : completed ? 0.42 : pressed ? 0.75 : 1,
@@ -139,12 +181,12 @@ export function ControlPanel({
                   style={[
                     styles.padDigitBottom,
                     {
-                      fontSize: isTablet ? 28 : 22,
+                      fontSize: isTablet ? (maxDigit > 9 ? 22 : 28) : maxDigit > 9 ? 18 : 22,
                       color: completed ? theme.textMuted : theme.accent,
                     },
                   ]}
                 >
-                  {digit}
+                  {symbol}
                 </Text>
                 <Text style={[styles.padCount, { color: theme.textMuted }]}>{remaining}</Text>
               </Pressable>
@@ -280,19 +322,17 @@ const styles = StyleSheet.create({
   padGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
+    justifyContent: 'space-between',
   },
   padCellSide: {
-    width: '31.2%',
-    aspectRatio: 1.05,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: 1,
   },
   padDigitSide: {
-    fontSize: 32,
     fontWeight: '700',
     includeFontPadding: false,
   },
@@ -304,7 +344,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   padCellBottom: {
     flex: 1,
@@ -315,8 +355,7 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   padCellWrap: {
-    width: '18%',
-    minWidth: 50,
+    minWidth: 40,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
@@ -328,7 +367,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   padCount: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
   },
 });

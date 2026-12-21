@@ -1,11 +1,20 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DIGITS, getBox, isSamePeer } from '@/engine/sudoku';
+import {
+  formatSymbol,
+  getDigitsForMode,
+  getModeConfig,
+  isCellActive,
+  isCheckerboardAltBox,
+  isSamePeer,
+  type GameMode,
+} from '@/engine/sudoku';
 import { useI18n } from '@/i18n/I18nContext';
 import type { ThemePalette } from '@/theme/colors';
 
 interface SudokuBoardProps {
+  mode: GameMode;
   boardSize: number;
   puzzle: number[];
   solution: number[];
@@ -13,6 +22,7 @@ interface SudokuBoardProps {
   notes: number[][];
   selectedCell: number | null;
   highlightErrors: boolean;
+  useLetters: boolean;
   isPaused: boolean;
   theme: ThemePalette;
   onSelectCell: (index: number) => void;
@@ -20,6 +30,7 @@ interface SudokuBoardProps {
 }
 
 export function SudokuBoard({
+  mode,
   boardSize,
   puzzle,
   solution,
@@ -27,49 +38,77 @@ export function SudokuBoard({
   notes,
   selectedCell,
   highlightErrors,
+  useLetters,
   isPaused,
   theme,
   onSelectCell,
   onResume,
 }: SudokuBoardProps) {
   const { t } = useI18n();
-  const cellSize = Math.floor(boardSize / 9);
-  const actualBoardSize = cellSize * 9;
-  const digitFontSize = Math.max(18, Math.round(cellSize * 0.56));
-  const noteFontSize = Math.max(8, Math.round(cellSize * 0.21));
+  const config = getModeConfig(mode);
+  const { gridSize, boxRows, boxCols, maxDigit } = config;
+  const isSamurai = mode === 'samurai';
+
+  // Ensure cells remain comfortably tappable even on large 16x16 and 21x21 Samurai grids
+  const minCellSize = gridSize >= 16 ? 27 : 30;
+  const cellSize = Math.max(minCellSize, Math.floor(boardSize / gridSize));
+  const actualBoardSize = cellSize * gridSize;
+  const needsScroll = actualBoardSize > boardSize + 4;
+
+  const digitFontSize = Math.max(13, Math.round(cellSize * (maxDigit > 9 && !useLetters ? 0.45 : 0.55)));
+  const noteFontSize = Math.max(6.5, Math.round(cellSize * (maxDigit > 9 ? 0.17 : 0.21)));
 
   const selectedValue = selectedCell !== null ? board[selectedCell] : 0;
+  const digits = useMemo(() => getDigitsForMode(mode), [mode]);
+  const rows = useMemo(() => Array.from({ length: gridSize }, (_, r) => r), [gridSize]);
+  const cols = useMemo(() => Array.from({ length: gridSize }, (_, c) => c), [gridSize]);
+  const noteSlotWidth = maxDigit > 9 ? '25%' : '33.333%';
+  const noteSlotHeight = maxDigit === 16 ? '25%' : '33.333%';
 
-  const rows = useMemo(() => Array.from({ length: 9 }, (_, r) => r), []);
-  const cols = useMemo(() => Array.from({ length: 9 }, (_, c) => c), []);
-
-  return (
+  const gridElement = (
     <View
       style={[
         styles.boardFrame,
-        {
-          width: actualBoardSize + 4,
-          height: actualBoardSize + 4,
-          borderColor: theme.gridOuterBorder,
-          backgroundColor: theme.surface,
-        },
+        isSamurai
+          ? {
+              width: actualBoardSize,
+              height: actualBoardSize,
+              borderWidth: 0,
+              backgroundColor: 'transparent',
+            }
+          : {
+              width: actualBoardSize + 4,
+              height: actualBoardSize + 4,
+              borderWidth: 2,
+              borderColor: theme.gridOuterBorder,
+              backgroundColor: theme.surface,
+            },
       ]}
     >
       {rows.map((row) => (
         <View key={row} style={styles.row}>
           {cols.map((col) => {
-            const index = row * 9 + col;
-            const value = board[index];
-            const isGiven = puzzle[index] !== 0;
-            const isSelected = selectedCell === index;
-            const isPeer = selectedCell !== null && isSamePeer(selectedCell, index);
-            const isSameDigit =
-              selectedValue !== 0 && value === selectedValue && selectedCell !== index;
-            const isWrong =
-              highlightErrors && !isGiven && value !== 0 && value !== solution[index];
+            const index = row * gridSize + col;
 
-            const boxIndex = getBox(index);
-            const isAltBox = boxIndex % 2 === 1;
+            if (isSamurai && !isCellActive('samurai', index)) {
+              return (
+                <View
+                  key={col}
+                  style={{ width: cellSize, height: cellSize, backgroundColor: 'transparent' }}
+                />
+              );
+            }
+
+            const value = board[index] ?? 0;
+            const isGiven = (puzzle[index] ?? 0) > 0;
+            const isSelected = selectedCell === index;
+            const isPeer = selectedCell !== null && isSamePeer(selectedCell, index, mode);
+            const isSameDigit =
+              selectedValue > 0 && value === selectedValue && selectedCell !== index;
+            const isWrong =
+              highlightErrors && !isGiven && value > 0 && value !== solution[index];
+
+            const isAltBox = isCheckerboardAltBox(index, mode);
 
             let backgroundColor = isAltBox ? theme.cellAltBox : theme.cellDefault;
             if (isPeer) backgroundColor = theme.cellPeer;
@@ -78,26 +117,71 @@ export function SudokuBoard({
             if (isSelected && !isWrong) backgroundColor = theme.cellSelected;
             if (isSelected && isWrong) backgroundColor = theme.danger;
 
-            const borderRightWidth = col === 8 ? 0 : col % 3 === 2 ? 2 : 0.75;
-            const borderBottomWidth = row === 8 ? 0 : row % 3 === 2 ? 2 : 0.75;
-            const borderRightColor =
-              col % 3 === 2 ? theme.gridBoxBorder : theme.gridCellBorder;
-            const borderBottomColor =
-              row % 3 === 2 ? theme.gridBoxBorder : theme.gridCellBorder;
+            let borderTopWidth = 0;
+            let borderLeftWidth = 0;
+            let borderRightWidth = 0;
+            let borderBottomWidth = 0;
+            let borderTopColor = theme.gridCellBorder;
+            let borderLeftColor = theme.gridCellBorder;
+            let borderRightColor = theme.gridCellBorder;
+            let borderBottomColor = theme.gridCellBorder;
 
-            const textColor = isSelected && isWrong
-              ? '#FFFFFF'
-              : isWrong
-                ? theme.danger
-                : isSelected && theme.mode === 'dark'
-                  ? '#FFFFFF'
-                  : isGiven
-                    ? theme.givenText
-                    : theme.userText;
+            if (isSamurai) {
+              const topActive = row > 0 && isCellActive('samurai', (row - 1) * gridSize + col);
+              const leftActive = col > 0 && isCellActive('samurai', row * gridSize + (col - 1));
+              const rightActive =
+                col < gridSize - 1 && isCellActive('samurai', row * gridSize + (col + 1));
+              const bottomActive =
+                row < gridSize - 1 && isCellActive('samurai', (row + 1) * gridSize + col);
 
-            const cellNotes = notes[index];
+              if (!topActive) {
+                borderTopWidth = 1.75;
+                borderTopColor = theme.gridOuterBorder;
+              }
+              if (!leftActive) {
+                borderLeftWidth = 1.75;
+                borderLeftColor = theme.gridOuterBorder;
+              }
+              if (!rightActive) {
+                borderRightWidth = 1.75;
+                borderRightColor = theme.gridOuterBorder;
+              } else {
+                const isBoxEdge = col % 3 === 2;
+                borderRightWidth = isBoxEdge ? 1.5 : 0.75;
+                borderRightColor = isBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
+              }
+              if (!bottomActive) {
+                borderBottomWidth = 1.75;
+                borderBottomColor = theme.gridOuterBorder;
+              } else {
+                const isBoxEdge = row % 3 === 2;
+                borderBottomWidth = isBoxEdge ? 1.5 : 0.75;
+                borderBottomColor = isBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
+              }
+            } else {
+              const isColBoxEdge = col % boxCols === boxCols - 1;
+              const isRowBoxEdge = row % boxRows === boxRows - 1;
+              borderRightWidth = col === gridSize - 1 ? 0 : isColBoxEdge ? 1.75 : 0.75;
+              borderBottomWidth = row === gridSize - 1 ? 0 : isRowBoxEdge ? 1.75 : 0.75;
+              borderRightColor = isColBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
+              borderBottomColor = isRowBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
+            }
+
+            const textColor =
+              isSelected && isWrong
+                ? '#FFFFFF'
+                : isWrong
+                  ? theme.danger
+                  : isSelected && theme.mode === 'dark'
+                    ? '#FFFFFF'
+                    : isGiven
+                      ? theme.givenText
+                      : theme.userText;
+
+            const cellNotes = notes[index] ?? [];
+            const displaySymbol = formatSymbol(value, mode, useLetters);
             const accessibilityText = `${t.cellLabel.row} ${row + 1}, ${t.cellLabel.col} ${col + 1}, ${
-              value ? `${t.cellLabel.value} ${value}` : t.cellLabel.empty
+              value ? `${t.cellLabel.value} ${displaySymbol}` : t.cellLabel.empty
             }`;
 
             return (
@@ -112,8 +196,12 @@ export function SudokuBoard({
                     width: cellSize,
                     height: cellSize,
                     backgroundColor,
+                    borderTopWidth,
+                    borderLeftWidth,
                     borderRightWidth,
                     borderBottomWidth,
+                    borderTopColor,
+                    borderLeftColor,
                     borderRightColor,
                     borderBottomColor,
                   },
@@ -129,7 +217,7 @@ export function SudokuBoard({
                   />
                 )}
 
-                {value !== 0 ? (
+                {value > 0 ? (
                   <Text
                     style={[
                       styles.digitText,
@@ -140,12 +228,18 @@ export function SudokuBoard({
                       },
                     ]}
                   >
-                    {value}
+                    {displaySymbol}
                   </Text>
                 ) : cellNotes.length > 0 ? (
                   <View style={styles.notesGrid}>
-                    {DIGITS.map((d) => (
-                      <View key={d} style={styles.noteSlot}>
+                    {digits.map((d) => (
+                      <View
+                        key={d}
+                        style={[
+                          styles.noteSlot,
+                          { width: noteSlotWidth, height: noteSlotHeight },
+                        ]}
+                      >
                         <Text
                           style={[
                             styles.noteText,
@@ -161,7 +255,7 @@ export function SudokuBoard({
                             },
                           ]}
                         >
-                          {cellNotes.includes(d) ? d : ''}
+                          {cellNotes.includes(d) ? formatSymbol(d, mode, useLetters) : ''}
                         </Text>
                       </View>
                     ))}
@@ -172,6 +266,29 @@ export function SudokuBoard({
           })}
         </View>
       ))}
+    </View>
+  );
+
+  return (
+    <View
+      style={[
+        styles.outerWrapper,
+        needsScroll ? { maxWidth: boardSize + 4, maxHeight: boardSize + 4 } : undefined,
+      ]}
+    >
+      {needsScroll ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          contentContainerStyle={styles.scrollCenter}
+        >
+          <ScrollView showsVerticalScrollIndicator contentContainerStyle={styles.scrollCenter}>
+            {gridElement}
+          </ScrollView>
+        </ScrollView>
+      ) : (
+        gridElement
+      )}
 
       {isPaused && (
         <View
@@ -205,8 +322,16 @@ export function SudokuBoard({
 }
 
 const styles = StyleSheet.create({
+  outerWrapper: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   boardFrame: {
-    borderWidth: 2,
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
@@ -233,14 +358,12 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   notesGrid: {
-    width: '88%',
-    height: '88%',
+    width: '90%',
+    height: '90%',
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
   noteSlot: {
-    width: '33.333%',
-    height: '33.333%',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -254,6 +377,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

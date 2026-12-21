@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { formatDuration, type Difficulty } from '@/engine/sudoku';
+import { formatDuration, GAME_MODES, type Difficulty, type GameMode } from '@/engine/sudoku';
 import { useI18n } from '@/i18n/I18nContext';
 import type { AllStats, AppSettings } from '@/storage/gameStorage';
 import {
@@ -16,24 +16,27 @@ const PALETTES: ColorPaletteId[] = ['classic', 'ocean'];
 
 interface DifficultyModalProps {
   visible: boolean;
+  currentMode: GameMode;
   currentDifficulty: Difficulty;
   stats: AllStats;
   theme: ThemePalette;
-  onSelectDifficulty: (difficulty: Difficulty) => void;
+  onSelectGame: (difficulty: Difficulty, mode: GameMode) => void;
   onRestartCurrent: () => void;
   onClose: () => void;
 }
 
 export function DifficultyModal({
   visible,
+  currentMode,
   currentDifficulty,
   stats,
   theme,
-  onSelectDifficulty,
+  onSelectGame,
   onRestartCurrent,
   onClose,
 }: DifficultyModalProps) {
   const { t } = useI18n();
+  const [selectedMode, setSelectedMode] = useState<GameMode>(currentMode);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -41,6 +44,7 @@ export function DifficultyModal({
         <View
           style={[
             styles.card,
+            styles.settingsCard,
             { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
           ]}
         >
@@ -53,58 +57,102 @@ export function DifficultyModal({
             </Pressable>
           </View>
 
-          <View style={styles.difficultyList}>
-            {DIFFICULTIES.map((level) => {
-              const isCurrent = level === currentDifficulty;
-              const levelStats = stats[level];
-              return (
-                <Pressable
-                  key={level}
-                  onPress={() => onSelectDifficulty(level)}
-                  style={({ pressed }) => [
-                    styles.difficultyCard,
-                    {
-                      backgroundColor: isCurrent ? theme.accentSoft : theme.surfaceAlt,
-                      borderColor: isCurrent ? theme.accent : theme.border,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <View style={styles.difficultyTextCol}>
-                    <Text style={[styles.difficultyName, { color: theme.textPrimary }]}>
-                      {t.difficulties[level]}
-                    </Text>
-                    <Text style={[styles.difficultyDesc, { color: theme.textSecondary }]}>
-                      {t.difficultyDescriptions[level]}
-                    </Text>
-                  </View>
-                  <View style={styles.difficultyMetaCol}>
-                    <Text style={[styles.difficultyBest, { color: theme.accent }]}>
-                      {levelStats.bestTimeSeconds !== null
-                        ? formatDuration(levelStats.bestTimeSeconds)
-                        : t.noBestTime}
-                    </Text>
-                    <Text style={[styles.difficultyWon, { color: theme.textMuted }]}>
-                      {levelStats.gamesWon} {t.gamesWon}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.settingsBody}>
+            {/* Board Mode Selector */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
+                {t.chooseMode}
+              </Text>
+              <View style={styles.modeGrid}>
+                {GAME_MODES.map((m) => {
+                  const active = m === selectedMode;
+                  return (
+                    <Pressable
+                      key={m}
+                      onPress={() => setSelectedMode(m)}
+                      style={({ pressed }) => [
+                        styles.modeCard,
+                        {
+                          backgroundColor: active ? theme.accentSoft : theme.surfaceAlt,
+                          borderColor: active ? theme.accent : theme.border,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.modeName,
+                          { color: active ? theme.accent : theme.textPrimary },
+                        ]}
+                      >
+                        {t.gameModes[m]}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.modeDesc, { color: theme.textSecondary }]}
+                      >
+                        {t.gameModeDescriptions[m]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
 
-          <Pressable
-            onPress={onRestartCurrent}
-            style={({ pressed }) => [
-              styles.secondaryBtn,
-              { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 },
-            ]}
-          >
-            <Ionicons name="refresh" size={18} color={theme.textPrimary} />
-            <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
-              {t.restartPuzzle}
-            </Text>
-          </Pressable>
+            {/* Difficulty Cards */}
+            <View style={styles.difficultyList}>
+              {DIFFICULTIES.map((level) => {
+                const isCurrent = selectedMode === currentMode && level === currentDifficulty;
+                const levelStats = stats[selectedMode][level];
+                return (
+                  <Pressable
+                    key={level}
+                    onPress={() => onSelectGame(level, selectedMode)}
+                    style={({ pressed }) => [
+                      styles.difficultyCard,
+                      {
+                        backgroundColor: isCurrent ? theme.accentSoft : theme.surfaceAlt,
+                        borderColor: isCurrent ? theme.accent : theme.border,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.difficultyTextCol}>
+                      <Text style={[styles.difficultyName, { color: theme.textPrimary }]}>
+                        {t.difficulties[level]}
+                      </Text>
+                      <Text style={[styles.difficultyDesc, { color: theme.textSecondary }]}>
+                        {t.difficultyDescriptions[selectedMode][level]}
+                      </Text>
+                    </View>
+                    <View style={styles.difficultyMetaCol}>
+                      <Text style={[styles.difficultyBest, { color: theme.accent }]}>
+                        {levelStats.bestTimeSeconds !== null
+                          ? formatDuration(levelStats.bestTimeSeconds)
+                          : t.noBestTime}
+                      </Text>
+                      <Text style={[styles.difficultyWon, { color: theme.textMuted }]}>
+                        {levelStats.gamesWon} {t.gamesWon}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              onPress={onRestartCurrent}
+              style={({ pressed }) => [
+                styles.secondaryBtn,
+                { borderColor: theme.border, backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 },
+              ]}
+            >
+              <Ionicons name="refresh" size={18} color={theme.textPrimary} />
+              <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
+                {t.restartPuzzle}
+              </Text>
+            </Pressable>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -113,6 +161,7 @@ export function DifficultyModal({
 
 interface SettingsModalProps {
   visible: boolean;
+  currentMode: GameMode;
   settings: AppSettings;
   stats: AllStats;
   theme: ThemePalette;
@@ -123,6 +172,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   visible,
+  currentMode,
   settings,
   stats,
   theme,
@@ -132,6 +182,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { language, setLanguage, t } = useI18n();
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [statsMode, setStatsMode] = useState<GameMode>(currentMode);
 
   const themeOptions: ThemePreference[] = ['system', 'light', 'dark'];
 
@@ -298,6 +349,14 @@ export function SettingsModal({
               />
               <View style={[styles.divider, { backgroundColor: theme.border }]} />
               <SettingToggleRow
+                title={t.useLetters}
+                description={t.useLettersDesc}
+                value={settings.useLettersForLargeGrids}
+                theme={theme}
+                onValueChange={(v) => onUpdateSettings({ useLettersForLargeGrids: v })}
+              />
+              <View style={[styles.divider, { backgroundColor: theme.border }]} />
+              <SettingToggleRow
                 title={t.haptics}
                 description={t.hapticsDesc}
                 value={settings.hapticsEnabled}
@@ -309,6 +368,35 @@ export function SettingsModal({
             {/* Stats */}
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>{t.stats}</Text>
+              <View style={styles.statsModeRow}>
+                {GAME_MODES.map((m) => {
+                  const active = m === statsMode;
+                  return (
+                    <Pressable
+                      key={m}
+                      onPress={() => setStatsMode(m)}
+                      style={[
+                        styles.statsModeTab,
+                        {
+                          backgroundColor: active ? theme.accent : theme.surfaceAlt,
+                          borderColor: active ? theme.accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.statsModeTabText,
+                          { color: active ? theme.accentText : theme.textSecondary },
+                        ]}
+                      >
+                        {t.gameModes[m]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
               <View style={styles.statsGrid}>
                 {DIFFICULTIES.map((level) => (
                   <View
@@ -322,16 +410,16 @@ export function SettingsModal({
                       {t.difficulties[level]}
                     </Text>
                     <Text style={[styles.statLine, { color: theme.textPrimary }]}>
-                      {t.gamesWon}: {stats[level].gamesWon}
+                      {t.gamesWon}: {stats[statsMode][level].gamesWon}
                     </Text>
                     <Text style={[styles.statLine, { color: theme.textSecondary }]}>
                       {t.bestTime}:{' '}
-                      {stats[level].bestTimeSeconds !== null
-                        ? formatDuration(stats[level].bestTimeSeconds)
+                      {stats[statsMode][level].bestTimeSeconds !== null
+                        ? formatDuration(stats[statsMode][level].bestTimeSeconds)
                         : t.noBestTime}
                     </Text>
                     <Text style={[styles.statLine, { color: theme.textSecondary }]}>
-                      {t.currentStreak}: {stats[level].currentStreak}
+                      {t.currentStreak}: {stats[statsMode][level].currentStreak}
                     </Text>
                   </View>
                 ))}
@@ -427,6 +515,7 @@ function SettingToggleRow({
 
 interface VictoryModalProps {
   visible: boolean;
+  mode: GameMode;
   difficulty: Difficulty;
   elapsedSeconds: number;
   mistakes: number;
@@ -438,6 +527,7 @@ interface VictoryModalProps {
 
 export function VictoryModal({
   visible,
+  mode,
   difficulty,
   elapsedSeconds,
   mistakes,
@@ -473,7 +563,7 @@ export function VictoryModal({
             ]}
           >
             <VictoryMetric
-              label={t.difficulties[difficulty]}
+              label={`${t.gameModes[mode]} • ${t.difficulties[difficulty]}`}
               value={formatDuration(elapsedSeconds)}
               sublabel={t.time}
               theme={theme}
@@ -551,14 +641,14 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 540,
     borderRadius: 20,
     borderWidth: 1,
     padding: 22,
     gap: 16,
   },
   settingsCard: {
-    maxHeight: '88%',
+    maxHeight: '90%',
   },
   modalHeader: {
     flexDirection: 'row',
@@ -572,6 +662,26 @@ const styles = StyleSheet.create({
   closeIconBtn: {
     padding: 4,
   },
+  modeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  modeCard: {
+    width: '48.6%',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    gap: 2,
+  },
+  modeName: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  modeDesc: {
+    fontSize: 11,
+  },
   difficultyList: {
     gap: 10,
   },
@@ -579,7 +689,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
+    padding: 15,
     borderRadius: 14,
     borderWidth: 1.5,
   },
@@ -607,7 +717,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   settingsBody: {
-    gap: 18,
+    gap: 16,
     paddingBottom: 8,
   },
   section: {
@@ -683,6 +793,22 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
+  },
+  statsModeRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  statsModeTab: {
+    flex: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  statsModeTabText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   statsGrid: {
     flexDirection: 'row',

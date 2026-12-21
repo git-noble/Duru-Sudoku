@@ -16,7 +16,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { ControlPanel } from '@/components/ControlPanel';
 import { DifficultyModal, SettingsModal, VictoryModal } from '@/components/Modals';
 import { SudokuBoard } from '@/components/SudokuBoard';
-import { formatDuration, type Difficulty } from '@/engine/sudoku';
+import {
+  formatDuration,
+  getModeConfig,
+  isCellActive,
+  type Difficulty,
+  type GameMode,
+} from '@/engine/sudoku';
 import { useSudokuGame } from '@/hooks/useSudokuGame';
 import { useI18n } from '@/i18n/I18nContext';
 import { getThemePalette } from '@/theme/colors';
@@ -46,10 +52,10 @@ export default function SudokuScreen() {
 
   const sidePaneWidth = isTablet ? 340 : 288;
   const boardSize = isSideBySide
-    ? Math.max(252, Math.floor(Math.min(height - 124, width - sidePaneWidth - 88, 666)))
+    ? Math.max(252, Math.floor(Math.min(height - 118, width - sidePaneWidth - 84, 672)))
     : Math.max(
         261,
-        Math.floor(Math.min(width - (isTablet ? 64 : 24), height - (isTablet ? 340 : 290), 612))
+        Math.floor(Math.min(width - (isTablet ? 64 : 24), height - (isTablet ? 350 : 300), 624))
       );
 
   // Pause timer when a modal is open
@@ -64,43 +70,69 @@ export default function SudokuScreen() {
   }, [anyModalOpen, pushModalPause, popModalPause]);
 
   // Keyboard shortcuts for Web preview and Android Tablets with hardware keyboards
+  const {
+    isPaused,
+    mode: gameMode,
+    selectedCell,
+    enterDigit,
+    eraseCell,
+    setNotesMode,
+    undo,
+    selectCell,
+  } = game;
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
 
+    const { gridSize, maxDigit } = getModeConfig(gameMode);
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (anyModalOpen || game.isPaused) return;
+      if (anyModalOpen || isPaused) return;
+      const upper = e.key.toUpperCase();
+
       if (e.key >= '1' && e.key <= '9') {
-        game.enterDigit(Number(e.key));
+        enterDigit(Number(e.key));
+      } else if (maxDigit > 9 && upper >= 'A' && upper <= 'G') {
+        const val = 10 + (upper.charCodeAt(0) - 65);
+        if (val <= maxDigit) {
+          enterDigit(val);
+        }
       } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
-        game.eraseCell();
+        eraseCell();
       } else if (e.key === 'n' || e.key === 'N') {
-        game.setNotesMode((prev) => !prev);
+        setNotesMode((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        game.undo();
+        undo();
       } else if (e.key.startsWith('Arrow')) {
         e.preventDefault();
-        const current = game.selectedCell ?? 40;
-        const row = Math.floor(current / 9);
-        const col = current % 9;
-        let nextRow = row;
-        let nextCol = col;
-        if (e.key === 'ArrowUp') nextRow = (row + 8) % 9;
-        if (e.key === 'ArrowDown') nextRow = (row + 1) % 9;
-        if (e.key === 'ArrowLeft') nextCol = (col + 8) % 9;
-        if (e.key === 'ArrowRight') nextCol = (col + 1) % 9;
-        game.selectCell(nextRow * 9 + nextCol);
+        const center = Math.floor(gridSize / 2) * gridSize + Math.floor(gridSize / 2);
+        const current = selectedCell ?? center;
+        let row = Math.floor(current / gridSize);
+        let col = current % gridSize;
+
+        for (let step = 0; step < gridSize; step++) {
+          if (e.key === 'ArrowUp') row = (row + gridSize - 1) % gridSize;
+          if (e.key === 'ArrowDown') row = (row + 1) % gridSize;
+          if (e.key === 'ArrowLeft') col = (col + gridSize - 1) % gridSize;
+          if (e.key === 'ArrowRight') col = (col + 1) % gridSize;
+          const candidate = row * gridSize + col;
+          if (isCellActive(gameMode, candidate)) {
+            selectCell(candidate);
+            break;
+          }
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [anyModalOpen, game]);
+  }, [anyModalOpen, isPaused, gameMode, selectedCell, enterDigit, eraseCell, setNotesMode, undo, selectCell]);
 
-  const handleSelectDifficulty = (level: Difficulty) => {
+  const handleSelectGame = (level: Difficulty, nextMode: GameMode) => {
     setDifficultyModalVisible(false);
     setVictoryModalDismissed(false);
-    game.startNewGame(level);
+    game.startNewGame(level, nextMode);
   };
 
   const handleRestartCurrent = () => {
@@ -130,7 +162,7 @@ export default function SudokuScreen() {
         {
           backgroundColor: theme.surface,
           borderColor: theme.border,
-          paddingHorizontal: isTablet ? 16 : 12,
+          paddingHorizontal: isTablet ? 14 : 10,
         },
       ]}
     >
@@ -138,8 +170,8 @@ export default function SudokuScreen() {
         onPress={() => setDifficultyModalVisible(true)}
         style={[styles.levelPill, { backgroundColor: theme.accentSoft }]}
       >
-        <Text style={[styles.levelPillText, { color: theme.badgeText }]}>
-          {t.difficulties[game.difficulty]}
+        <Text numberOfLines={1} style={[styles.levelPillText, { color: theme.badgeText }]}>
+          {t.gameModes[game.mode]} • {t.difficulties[game.difficulty]}
         </Text>
         <Ionicons name="chevron-down" size={14} color={theme.badgeText} />
       </Pressable>
@@ -295,6 +327,7 @@ export default function SudokuScreen() {
         <View style={styles.landscapeBody}>
           <View style={styles.boardPane}>
             <SudokuBoard
+              mode={game.mode}
               boardSize={boardSize}
               puzzle={game.puzzle}
               solution={game.solution}
@@ -302,6 +335,7 @@ export default function SudokuScreen() {
               notes={game.notes}
               selectedCell={game.selectedCell}
               highlightErrors={game.settings.highlightErrors}
+              useLetters={game.settings.useLettersForLargeGrids}
               isPaused={game.isPaused}
               theme={theme}
               onSelectCell={game.selectCell}
@@ -312,13 +346,16 @@ export default function SudokuScreen() {
           <View style={[styles.sidePane, { width: sidePaneWidth }]}>
             {statusMetrics}
             <ControlPanel
+              mode={game.mode}
               layout="side"
               isTablet={isTablet}
               containerWidth={sidePaneWidth}
               notesMode={game.notesMode}
               canUndo={game.canUndo}
               isDisabled={game.isPaused || game.isCompleted}
+              useLetters={game.settings.useLettersForLargeGrids}
               digitCounts={game.digitCounts}
+              digitTotals={game.digitTotals}
               theme={theme}
               onUndo={game.undo}
               onErase={game.eraseCell}
@@ -336,10 +373,11 @@ export default function SudokuScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={[styles.portraitInner, { maxWidth: Math.max(boardSize + 4, 480) }]}>
+          <View style={[styles.portraitInner, { maxWidth: Math.max(boardSize + 4, 520) }]}>
             {statusMetrics}
             <View style={styles.portraitBoardWrap}>
               <SudokuBoard
+                mode={game.mode}
                 boardSize={boardSize}
                 puzzle={game.puzzle}
                 solution={game.solution}
@@ -347,6 +385,7 @@ export default function SudokuScreen() {
                 notes={game.notes}
                 selectedCell={game.selectedCell}
                 highlightErrors={game.settings.highlightErrors}
+                useLetters={game.settings.useLettersForLargeGrids}
                 isPaused={game.isPaused}
                 theme={theme}
                 onSelectCell={game.selectCell}
@@ -354,13 +393,16 @@ export default function SudokuScreen() {
               />
             </View>
             <ControlPanel
+              mode={game.mode}
               layout="bottom"
               isTablet={isTablet}
               containerWidth={width - (isTablet ? 56 : 24)}
               notesMode={game.notesMode}
               canUndo={game.canUndo}
               isDisabled={game.isPaused || game.isCompleted}
+              useLetters={game.settings.useLettersForLargeGrids}
               digitCounts={game.digitCounts}
+              digitTotals={game.digitTotals}
               theme={theme}
               onUndo={game.undo}
               onErase={game.eraseCell}
@@ -373,28 +415,35 @@ export default function SudokuScreen() {
       )}
 
       {/* Modals */}
-      <DifficultyModal
-        visible={difficultyModalVisible}
-        currentDifficulty={game.difficulty}
-        stats={game.stats}
-        theme={theme}
-        onSelectDifficulty={handleSelectDifficulty}
-        onRestartCurrent={handleRestartCurrent}
-        onClose={() => setDifficultyModalVisible(false)}
-      />
+      {difficultyModalVisible && (
+        <DifficultyModal
+          visible={difficultyModalVisible}
+          currentMode={game.mode}
+          currentDifficulty={game.difficulty}
+          stats={game.stats}
+          theme={theme}
+          onSelectGame={handleSelectGame}
+          onRestartCurrent={handleRestartCurrent}
+          onClose={() => setDifficultyModalVisible(false)}
+        />
+      )}
 
-      <SettingsModal
-        visible={settingsModalVisible}
-        settings={game.settings}
-        stats={game.stats}
-        theme={theme}
-        onUpdateSettings={game.updateSettings}
-        onResetStats={game.resetAllStats}
-        onClose={() => setSettingsModalVisible(false)}
-      />
+      {settingsModalVisible && (
+        <SettingsModal
+          visible={settingsModalVisible}
+          currentMode={game.mode}
+          settings={game.settings}
+          stats={game.stats}
+          theme={theme}
+          onUpdateSettings={game.updateSettings}
+          onResetStats={game.resetAllStats}
+          onClose={() => setSettingsModalVisible(false)}
+        />
+      )}
 
       <VictoryModal
         visible={game.isCompleted && !victoryModalDismissed}
+        mode={game.mode}
         difficulty={game.difficulty}
         elapsedSeconds={game.elapsedSeconds}
         mistakes={game.mistakes}
@@ -486,24 +535,25 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     paddingVertical: 10,
-    gap: 12,
+    gap: 10,
   },
   levelPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
+    flexShrink: 1,
   },
   levelPillText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
   metricGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 18,
+    gap: 14,
   },
   metricItem: {
     alignItems: 'flex-end',
@@ -531,7 +581,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sidePane: {
-    gap: 18,
+    gap: 16,
     justifyContent: 'center',
   },
   portraitBody: {

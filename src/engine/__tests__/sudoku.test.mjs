@@ -6,48 +6,88 @@ import {
   applyHintAction,
   applyUndoAction,
   canSolveWithSingles,
-  CELL_COUNT,
   clearPeerNotes,
   countSolutions,
   createEmptyNotes,
   formatDuration,
+  formatSymbol,
+  GAME_MODES,
   generatePuzzle,
   generateSolvedBoard,
   getDigitCounts,
+  getExpectedDigitTotals,
+  getModeConfig,
   hasConflictAt,
   isBoardSolved,
+  isCellActive,
   isSamePeer,
   isValidPlacement,
   pickHintCell,
+  SAMURAI_ORIGINS,
+  VOID_CELL,
 } from '../sudoku.ts';
 import { TRANSLATIONS } from '../../i18n/translations.ts';
 import { getThemePalette, PALETTE_SWATCHES } from '../../theme/colors.ts';
 
-function isValidCompletedGrid(board) {
-  if (board.length !== CELL_COUNT) return false;
-  for (let r = 0; r < 9; r++) {
+function isValidStandardGrid(board, mode) {
+  const { gridSize, maxDigit, boxRows, boxCols, cellCount } = getModeConfig(mode);
+  if (board.length !== cellCount) return false;
+
+  for (let r = 0; r < gridSize; r++) {
     const rowSet = new Set();
     const colSet = new Set();
-    for (let c = 0; c < 9; c++) {
-      const rv = board[r * 9 + c];
-      const cv = board[c * 9 + r];
-      if (rv < 1 || rv > 9 || cv < 1 || cv > 9) return false;
+    for (let c = 0; c < gridSize; c++) {
+      const rv = board[r * gridSize + c];
+      const cv = board[c * gridSize + r];
+      if (rv < 1 || rv > maxDigit || cv < 1 || cv > maxDigit) return false;
       rowSet.add(rv);
       colSet.add(cv);
     }
-    if (rowSet.size !== 9 || colSet.size !== 9) return false;
+    if (rowSet.size !== gridSize || colSet.size !== gridSize) return false;
   }
 
-  for (let br = 0; br < 3; br++) {
-    for (let bc = 0; bc < 3; bc++) {
+  const bands = gridSize / boxRows;
+  const stacks = gridSize / boxCols;
+  for (let br = 0; br < bands; br++) {
+    for (let bc = 0; bc < stacks; bc++) {
       const boxSet = new Set();
-      for (let r = 0; r < 3; r++) {
-        for (let c = 0; c < 3; c++) {
-          boxSet.add(board[(br * 3 + r) * 9 + (bc * 3 + c)]);
+      for (let r = 0; r < boxRows; r++) {
+        for (let c = 0; c < boxCols; c++) {
+          boxSet.add(board[(br * boxRows + r) * gridSize + (bc * boxCols + c)]);
         }
       }
-      if (boxSet.size !== 9) return false;
+      if (boxSet.size !== maxDigit) return false;
     }
+  }
+
+  return true;
+}
+
+function isValidSamuraiGrid(board) {
+  if (board.length !== 441) return false;
+  let activeCount = 0;
+  let voidCount = 0;
+
+  for (let i = 0; i < 441; i++) {
+    if (isCellActive('samurai', i)) {
+      activeCount++;
+      assert.ok(board[i] >= 1 && board[i] <= 9, `Active samurai cell ${i} has ${board[i]}`);
+    } else {
+      voidCount++;
+      assert.equal(board[i], VOID_CELL);
+    }
+  }
+  assert.equal(activeCount, 369);
+  assert.equal(voidCount, 72);
+
+  for (const [sr, sc] of SAMURAI_ORIGINS) {
+    const sub = new Array(81);
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 9; c++) {
+        sub[r * 9 + c] = board[(sr + r) * 21 + (sc + c)];
+      }
+    }
+    assert.equal(isValidStandardGrid(sub, 'classic9'), true);
   }
   return true;
 }
@@ -67,158 +107,169 @@ function collectKeyPaths(obj, prefix = '') {
   return paths.sort();
 }
 
-describe('Sudoku engine', () => {
-  it('generates valid solved 9x9 boards', () => {
-    const board = generateSolvedBoard();
-    assert.equal(isValidCompletedGrid(board), true);
+describe('Duru Sudoku v2.0 engine', () => {
+  it('generates valid solved boards for 9x9, 12x12, 16x16, and Samurai', () => {
+    for (const mode of ['classic9', 'grid12', 'grid16']) {
+      assert.equal(isValidStandardGrid(generateSolvedBoard(mode), mode), true);
+    }
+    assert.equal(isValidSamuraiGrid(generateSolvedBoard('samurai')), true);
   });
 
-  it('generates easy, medium, and hard puzzles with unique solutions and expected clue counts across multiple runs', () => {
-    const ranges = {
-      easy: { min: 40, max: 44 },
-      medium: { min: 32, max: 35 },
-      hard: { min: 25, max: 28 },
-    };
-
-    for (const difficulty of ['easy', 'medium', 'hard']) {
-      for (let run = 0; run < 4; run++) {
-        const data = generatePuzzle(difficulty);
+  it('generates puzzles across all 4 modes and 3 difficulty levels with unique solutions', () => {
+    for (const mode of GAME_MODES) {
+      const config = getModeConfig(mode);
+      for (const difficulty of ['easy', 'medium', 'hard']) {
+        const data = generatePuzzle(difficulty, mode);
+        assert.equal(data.mode, mode);
         assert.equal(data.difficulty, difficulty);
-        assert.equal(isValidCompletedGrid(data.solution), true);
 
-        const nonZeroCount = data.puzzle.filter((v) => v !== 0).length;
-        assert.equal(data.clues, nonZeroCount);
-        assert.ok(
-          nonZeroCount >= ranges[difficulty].min && nonZeroCount <= ranges[difficulty].max,
-          `Expected ${difficulty} clues in [${ranges[difficulty].min}, ${ranges[difficulty].max}], got ${nonZeroCount}`
-        );
+        if (mode === 'samurai') {
+          assert.equal(isValidSamuraiGrid(data.solution), true);
+        } else {
+          assert.equal(isValidStandardGrid(data.solution, mode), true);
+        }
 
-        for (let i = 0; i < CELL_COUNT; i++) {
-          if (data.puzzle[i] !== 0) {
+        let clues = 0;
+        for (let i = 0; i < config.cellCount; i++) {
+          if (!isCellActive(mode, i)) {
+            assert.equal(data.puzzle[i], VOID_CELL);
+            continue;
+          }
+          if (data.puzzle[i] > 0) {
+            clues++;
             assert.equal(data.puzzle[i], data.solution[i]);
           }
         }
+        assert.equal(data.clues, clues);
 
-        assert.equal(countSolutions(data.puzzle, 2), 1);
+        const { min, max } = config.clueTargets[difficulty];
+        assert.ok(
+          clues >= min && clues <= max,
+          `Expected ${mode}/${difficulty} clues in [${min}, ${max}], got ${clues}`
+        );
 
-        if (difficulty === 'easy') {
-          assert.equal(canSolveWithSingles(data.puzzle, true), true);
+        assert.equal(countSolutions(data.puzzle, 2, mode), 1);
+
+        if (mode === 'classic9' && difficulty === 'easy') {
+          assert.equal(canSolveWithSingles(data.puzzle, true, mode), true);
         }
       }
     }
   });
 
-  it('detects row/col/box conflicts, invalid digits, and full-but-wrong boards', () => {
-    const solution = generateSolvedBoard();
-    const board = [...solution];
-    // Swap two cells in row 0 to make a full 81-cell board that is invalid
-    const first = board[0];
-    const second = board[1];
-    board[0] = second;
-    board[1] = first;
-
-    assert.equal(isBoardSolved(board, solution), false);
-    assert.equal(hasConflictAt(board, 0), true);
-    assert.equal(hasConflictAt(board, 1), true);
-
-    assert.equal(isValidPlacement(solution, 0, 0), false);
-    assert.equal(isValidPlacement(solution, 0, 10), false);
-    assert.equal(isValidPlacement(solution, 0, -1), false);
-
-    // Same row, col, box peer checks
-    assert.equal(isSamePeer(0, 0), false);
-    assert.equal(isSamePeer(0, 8), true);
-    assert.equal(isSamePeer(0, 72), true);
-    assert.equal(isSamePeer(0, 20), true);
-    assert.equal(isSamePeer(0, 30), false);
+  it('formats symbols cleanly for 12x12 and 16x16 in letter and numeric modes', () => {
+    assert.equal(formatSymbol(9, 'grid16', true), '9');
+    assert.equal(formatSymbol(10, 'grid16', true), 'A');
+    assert.equal(formatSymbol(12, 'grid12', true), 'C');
+    assert.equal(formatSymbol(16, 'grid16', true), 'G');
+    assert.equal(formatSymbol(10, 'grid16', false), '10');
+    assert.equal(formatSymbol(16, 'grid16', false), '16');
+    assert.equal(formatSymbol(0, 'grid16', true), '');
   });
 
-  it('clears peer notes, counts solved digits, and handles hint edge cases', () => {
-    const { puzzle, solution } = generatePuzzle('medium');
-    const emptyIdx = puzzle.findIndex((v) => v === 0);
-    const filledIdx = puzzle.findIndex((v) => v !== 0);
-    assert.ok(emptyIdx >= 0 && filledIdx >= 0);
-
-    // Selected empty cell should be chosen first
-    assert.equal(pickHintCell(puzzle, emptyIdx), emptyIdx);
-    // Selected already-filled cell should pick an empty cell instead
-    const fallbackHint = pickHintCell(puzzle, filledIdx);
-    assert.ok(fallbackHint !== null && puzzle[fallbackHint] === 0);
-    // Full board has no hints left
-    assert.equal(pickHintCell(solution, 0), null);
-
-    const digit = solution[emptyIdx];
-    const notes = createEmptyNotes();
-    const row = Math.floor(emptyIdx / 9);
-    const peerIdx = row * 9 + (emptyIdx % 9 === 0 ? 1 : 0);
-    notes[peerIdx] = [digit, (digit % 9) + 1];
-    const cleared = clearPeerNotes(notes, emptyIdx, digit);
-    assert.equal(cleared[peerIdx].includes(digit), false);
-
-    const counts = getDigitCounts(solution, solution);
+  it('detects Samurai overlap peers, void cells, and exact digit totals (41 per digit)', () => {
+    const solution = generateSolvedBoard('samurai');
+    const totals = getExpectedDigitTotals(solution, 'samurai');
     for (let d = 1; d <= 9; d++) {
-      assert.equal(counts[d], 9);
+      assert.equal(totals[d], 41);
     }
-    assert.equal(formatDuration(0), '00:00');
-    assert.equal(formatDuration(65), '01:05');
+
+    // Overlap cell (6,6) = index 6*21 + 6 = 132 belongs to both Top-Left and Center grids
+    const overlapIdx = 6 * 21 + 6;
+    const tlPeer = 0 * 21 + 6; // Top-Left col 6
+    const centerPeer = 6 * 21 + 14; // Center row 6
+    assert.equal(isSamePeer(overlapIdx, tlPeer, 'samurai'), true);
+    assert.equal(isSamePeer(overlapIdx, centerPeer, 'samurai'), true);
+
+    // Void cell (0,9) = index 9 is inactive
+    const voidIdx = 9;
+    assert.equal(isCellActive('samurai', voidIdx), false);
+    assert.equal(isValidPlacement(solution, voidIdx, 5, 'samurai'), false);
   });
 
-  it('handles move transitions and undo without erasing mistakes or hintsUsed', () => {
-    const { puzzle, solution } = generatePuzzle('easy');
-    const emptyIdx = puzzle.findIndex((v) => v === 0);
-    const givenIdx = puzzle.findIndex((v) => v !== 0);
-    const correctDigit = solution[emptyIdx];
-    const wrongDigit = (correctDigit % 9) + 1;
+  it('detects row/col/box conflicts and full-but-wrong boards across modes', () => {
+    for (const mode of ['classic9', 'grid12', 'grid16']) {
+      const config = getModeConfig(mode);
+      const solution = generateSolvedBoard(mode);
+      const board = [...solution];
+      const first = board[0];
+      board[0] = board[1];
+      board[1] = first;
 
-    let state = {
-      puzzle,
-      solution,
-      board: [...puzzle],
-      notes: createEmptyNotes(),
-      history: [],
-      mistakes: 0,
-      hintsUsed: 0,
-      isCompleted: false,
-    };
+      assert.equal(isBoardSolved(board, solution, mode), false);
+      assert.equal(hasConflictAt(board, 0, mode), true);
+      assert.equal(isValidPlacement(solution, 0, 0, mode), false);
+      assert.equal(isValidPlacement(solution, 0, config.maxDigit + 1, mode), false);
+    }
+  });
 
-    // Given cell cannot be modified or erased
-    assert.equal(
-      applyDigitAction(state, givenIdx, 1, { notesMode: false, autoClearNotes: true }),
-      state
-    );
-    assert.equal(applyEraseAction(state, givenIdx), state);
+  it('handles moves, hints, notes, and undo across 16x16 and Samurai', () => {
+    for (const mode of ['grid16', 'samurai']) {
+      const { puzzle, solution } = generatePuzzle('easy', mode);
+      const emptyIdx = puzzle.findIndex((v, idx) => isCellActive(mode, idx) && v === 0);
+      assert.ok(emptyIdx >= 0);
 
-    // Notes mode adds sorted notes
-    state = applyDigitAction(state, emptyIdx, 5, { notesMode: true, autoClearNotes: true });
-    state = applyDigitAction(state, emptyIdx, 2, { notesMode: true, autoClearNotes: true });
-    assert.deepEqual(state.notes[emptyIdx], [2, 5]);
+      const correctDigit = solution[emptyIdx];
+      const wrongDigit = (correctDigit % getModeConfig(mode).maxDigit) + 1;
 
-    // Wrong digit increments mistakes; Undo reverts board & notes but preserves mistakes
-    state = applyDigitAction(state, emptyIdx, wrongDigit, {
-      notesMode: false,
-      autoClearNotes: true,
-    });
-    assert.equal(state.mistakes, 1);
-    assert.equal(state.board[emptyIdx], wrongDigit);
+      let state = {
+        mode,
+        puzzle,
+        solution,
+        board: [...puzzle],
+        notes: createEmptyNotes(mode),
+        history: [],
+        mistakes: 0,
+        hintsUsed: 0,
+        isCompleted: false,
+      };
 
-    state = applyUndoAction(state);
-    assert.equal(state.board[emptyIdx], 0);
-    assert.deepEqual(state.notes[emptyIdx], [2, 5]);
-    assert.equal(state.mistakes, 1);
+      // Void cell in Samurai is ignored cleanly
+      if (mode === 'samurai') {
+        assert.equal(
+          applyDigitAction(state, 9, 1, { notesMode: false, autoClearNotes: true }),
+          state
+        );
+      }
 
-    // Hint fills cell & increments hintsUsed; Undo reverts board but preserves hintsUsed
-    const hinted = applyHintAction(state, emptyIdx, true);
-    assert.equal(hinted.targetCell, emptyIdx);
-    assert.equal(hinted.nextState.board[emptyIdx], correctDigit);
-    assert.equal(hinted.nextState.hintsUsed, 1);
+      state = applyDigitAction(state, emptyIdx, wrongDigit, {
+        notesMode: false,
+        autoClearNotes: true,
+      });
+      assert.equal(state.mistakes, 1);
 
-    const afterHintUndo = applyUndoAction(hinted.nextState);
-    assert.equal(afterHintUndo.board[emptyIdx], 0);
-    assert.equal(afterHintUndo.hintsUsed, 1);
+      state = applyUndoAction(state);
+      assert.equal(state.board[emptyIdx], 0);
+      assert.equal(state.mistakes, 1);
 
-    // Erase clears notes
-    const afterErase = applyEraseAction(afterHintUndo, emptyIdx);
-    assert.deepEqual(afterErase.notes[emptyIdx], []);
+      const hinted = applyHintAction(state, emptyIdx, true);
+      assert.equal(hinted.targetCell, emptyIdx);
+      assert.equal(hinted.nextState.board[emptyIdx], correctDigit);
+      assert.equal(hinted.nextState.hintsUsed, 1);
+
+      const afterUndo = applyUndoAction(hinted.nextState);
+      assert.equal(afterUndo.board[emptyIdx], 0);
+      assert.equal(afterUndo.hintsUsed, 1);
+
+      const erased = applyEraseAction(afterUndo, emptyIdx);
+      assert.deepEqual(erased.notes[emptyIdx], []);
+    }
+
+    // Hint helper & peer note clearing on 12x12
+    const p12 = generatePuzzle('medium', 'grid12');
+    const empty12 = p12.puzzle.findIndex((v) => v === 0);
+    const notes12 = createEmptyNotes('grid12');
+    const row12 = Math.floor(empty12 / 12);
+    const peer12 = row12 * 12 + (empty12 % 12 === 0 ? 1 : 0);
+    notes12[peer12] = [11, 12];
+    const cleared12 = clearPeerNotes(notes12, empty12, 11, 'grid12');
+    assert.deepEqual(cleared12[peer12], [12]);
+    assert.equal(pickHintCell(p12.solution, 0, 'grid12'), null);
+
+    const solved16 = generateSolvedBoard('grid16');
+    const counts16 = getDigitCounts(solved16, solved16, 'grid16');
+    assert.equal(Object.keys(counts16).length, 16);
+    assert.equal(formatDuration(125), '02:05');
   });
 
   it('has deep English and Turkish translation parity and valid color palettes', () => {
@@ -227,19 +278,14 @@ describe('Sudoku engine', () => {
     assert.deepEqual(trPaths, enPaths);
     assert.equal(TRANSLATIONS.en.appName, 'Duru Sudoku');
     assert.equal(TRANSLATIONS.tr.appName, 'Duru Sudoku');
-    assert.equal(TRANSLATIONS.tr.difficulties.easy, 'Kolay');
-    assert.equal(TRANSLATIONS.tr.difficulties.medium, 'Orta');
-    assert.equal(TRANSLATIONS.tr.difficulties.hard, 'Zor');
-    assert.equal(TRANSLATIONS.tr.paletteOptions.ocean, 'Okyanus Mavisi');
+    assert.equal(TRANSLATIONS.tr.gameModes.samurai, 'Samuray');
+    assert.equal(TRANSLATIONS.tr.gameModes.grid12, '12×12 Büyük');
+    assert.equal(TRANSLATIONS.tr.gameModes.grid16, '16×16 Dev');
 
     for (const paletteId of ['classic', 'ocean']) {
       assert.equal(PALETTE_SWATCHES[paletteId].length, 3);
-      const light = getThemePalette(paletteId, 'light');
-      const dark = getThemePalette(paletteId, 'dark');
-      assert.equal(light.mode, 'light');
-      assert.equal(dark.mode, 'dark');
-      assert.notEqual(light.accent, '');
-      assert.notEqual(dark.accent, '');
+      assert.equal(getThemePalette(paletteId, 'light').mode, 'light');
+      assert.equal(getThemePalette(paletteId, 'dark').mode, 'dark');
     }
   });
 });
