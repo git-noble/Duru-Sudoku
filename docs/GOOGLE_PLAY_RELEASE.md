@@ -1,6 +1,6 @@
-# Publishing Sudoku to Google Play Store via Expo (EAS)
+# Publishing Duru Sudoku to Google Play Store via Expo (EAS)
 
-This guide covers building a signed Android App Bundle (`.aab`) with your Expo account and submitting it to Google Play Console for Android Tablets & Phones (`com.sudoku.tablet`).
+This guide covers building a signed Android App Bundle (`.aab`) with your Expo account and submitting it to Google Play Console for Android Tablets & Phones (`com.durusudoku.app`).
 
 ---
 
@@ -10,7 +10,7 @@ This guide covers building a signed Android App Bundle (`.aab`) with your Expo a
 2. **Google Play Developer Account**: Required to publish on Google Play Console (one-time **\$25 USD** registration fee at [play.google.com/console/signup](https://play.google.com/apps/publish/signup/)).
 3. **Create the App in Google Play Console**:
    - Open [Google Play Console](https://play.google.com/apps/publish/) → **Create app**.
-   - App name: `Sudoku` (or your preferred title)
+   - App name: `Duru Sudoku` (or `Duru Sudoku: Reklamsız` / `Duru Sudoku: Ad-Free`)
    - Default language: **Turkish (Türkiye)** or **English**
    - App or game: **Game** → **Free**
    - Declare whether it contains ads: **No, my app does not contain ads**.
@@ -29,7 +29,7 @@ npx eas-cli@latest init
 - `eas init` links this repo to your Expo account and writes your `extra.eas.projectId` into `app.json`.
 - Commit that updated `app.json` before running cloud builds.
 
-> **Package ID check**: `app.json` currently uses `"package": "com.sudoku.tablet"`. Android package IDs must be globally unique on Google Play. If Google Play says that ID is already taken, change `expo.android.package` in `app.json` to your own domain/handle (for example, `com.yourname.sudoku`) before your first build.
+> **Package ID check**: `app.json` currently uses `"package": "com.durusudoku.app"`. Android package IDs must be globally unique on Google Play. If Google Play says that ID is already taken, change `expo.android.package` in `app.json` to your own domain/handle (for example, `com.<yourname>.durusudoku`) before your first build.
 
 ---
 
@@ -70,7 +70,7 @@ To let Expo upload `.aab` releases directly to Google Play on your behalf:
      npx eas-cli@latest credentials --platform android
      ```
      Choose **production** → **Google Service Account** → **Manage your Google Service Account Key for Play Store Submissions** → **Set up a Google Service Account Key...** and provide the JSON path.
-   - Or via the Expo web dashboard: **Project → Credentials → Android → `com.sudoku.tablet` → Service credentials → Add a Google service account key**.
+   - Or via the Expo web dashboard: **Project → Credentials → Android → `com.durusudoku.app` → Service credentials → Add a Google service account key**.
 3. **Submit the `.aab`**:
    ```bash
    npx eas-cli@latest submit --platform android

@@ -1,4 +1,4 @@
-# Sudoku — Ad-Free Bilingual Android Tablet Edition
+# Duru Sudoku — Ad-Free Bilingual Android Tablet Edition
 
 ![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?style=flat-square&logo=expo)
 ![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?style=flat-square&logo=react)
@@ -8,7 +8,7 @@
 ![Ads](https://img.shields.io/badge/Ads-Zero%20%2F%20Offline-15803D?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-slate?style=flat-square)
 
-A clean, **100% ad-free and offline** Sudoku app built with **Expo + React Native** for **Android Tablets**, featuring **3 logic-graded difficulty levels** (*Kolay / Easy*, *Orta / Medium*, *Zor / Hard*), **Turkish (default) and English** localization, and **2 selectable color palettes** (*Classic* & *Ocean Blue*) across Light and Dark modes.
+A clean, **100% ad-free and offline** Sudoku app (**Duru Sudoku**) built with **Expo + React Native** for **Android Tablets**, featuring **3 logic-graded difficulty levels** (*Kolay / Easy*, *Orta / Medium*, *Zor / Hard*), **Turkish (default) and English** localization, and **2 selectable color palettes** (*Classic* & *Ocean Blue*) across Light and Dark modes.
 
 ---
 
@@ -20,13 +20,17 @@ A clean, **100% ad-free and offline** Sudoku app built with **Expo + React Nativ
 
 ### Screenshots
 
-| Tablet Landscape — Turkish (`Klasik` Dark) | Tablet Landscape — English (`Ocean Blue` Dark) |
+| Duru Sudoku — Tablet Landscape (`Okyanus Mavisi` Light) | Tablet Landscape — Turkish (`Klasik` Dark) |
 | :---: | :---: |
-| ![Tablet Landscape Turkish Classic Dark](docs/media/tablet-landscape-tr-classic-dark.png) | ![Tablet Landscape English Ocean Dark](docs/media/tablet-landscape-en-ocean-dark.png) |
+| ![Duru Sudoku Tablet Landscape](docs/media/duru-sudoku-tablet-landscape.png) | ![Tablet Landscape Turkish Classic Dark](docs/media/tablet-landscape-tr-classic-dark.png) |
 
-| Difficulty Selector (`Kolay / Orta / Zor`) | Tablet Portrait — Turkish (`Okyanus Mavisi` Light) |
+| Tablet Landscape — English (`Ocean Blue` Dark) | Difficulty Selector (`Kolay / Orta / Zor`) |
 | :---: | :---: |
-| ![Difficulty Selector Modal](docs/media/tablet-landscape-tr-difficulty-modal.png) | ![Tablet Portrait Ocean Blue Light](docs/media/tablet-portrait-tr-ocean-light.png) |
+| ![Tablet Landscape English Ocean Dark](docs/media/tablet-landscape-en-ocean-dark.png) | ![Difficulty Selector Modal](docs/media/tablet-landscape-tr-difficulty-modal.png) |
+
+| Tablet Portrait — Turkish (`Okyanus Mavisi` Light) |
+| :---: |
+| ![Tablet Portrait Ocean Blue Light](docs/media/tablet-portrait-tr-ocean-light.png) |
 
 ---
 
@@ -56,7 +60,7 @@ A clean, **100% ad-free and offline** Sudoku app built with **Expo + React Nativ
 ## Project Structure
 
 ```text
-├── app.json                         # Expo config (orientation: default, package: com.sudoku.tablet)
+├── app.json                         # Expo config (orientation: default, package: com.durusudoku.app)
 ├── eas.json                         # EAS Build profiles (preview APK, production AAB)
 ├── docs/
 │   ├── GOOGLE_PLAY_RELEASE.md       # Step-by-step Expo + Google Play Store upload guide
@@ -117,7 +121,7 @@ npx expo-doctor      # Verify SDK 58 dependency compatibility
 
 ## Recommended GitHub Repository Topics (Tags)
 
-`sudoku` · `android-tablet` · `expo` · `react-native` · `typescript` · `ad-free` · `offline-first` · `turkish` · `bilingual` · `expo-router`
+`duru-sudoku` · `sudoku` · `android-tablet` · `expo` · `react-native` · `typescript` · `ad-free` · `offline-first` · `turkish` · `bilingual` · `expo-router`
 
 ---
 

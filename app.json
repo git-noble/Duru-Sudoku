@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Sudoku",
-    "slug": "sudoku",
-    "scheme": "sudoku",
+    "name": "Duru Sudoku",
+    "slug": "duru-sudoku",
+    "scheme": "durusudoku",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
       "supportsTablet": true
     },
     "android": {
-      "package": "com.sudoku.tablet",
+      "package": "com.durusudoku.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

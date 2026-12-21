@@ -69,7 +69,7 @@ export interface Translations {
 
 export const TRANSLATIONS: Record<Language, Translations> = {
   en: {
-    appName: 'Sudoku',
+    appName: 'Duru Sudoku',
     tagline: 'Ad-free • Offline • Tablet Edition',
     difficulties: {
       easy: 'Easy',
@@ -141,7 +141,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
   },
   tr: {
-    appName: 'Sudoku',
+    appName: 'Duru Sudoku',
     tagline: 'Reklamsız • Çevrimdışı • Tablet Sürümü',
     difficulties: {
       easy: 'Kolay',

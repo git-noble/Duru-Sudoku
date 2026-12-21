@@ -225,6 +225,8 @@ describe('Sudoku engine', () => {
     const enPaths = collectKeyPaths(TRANSLATIONS.en);
     const trPaths = collectKeyPaths(TRANSLATIONS.tr);
     assert.deepEqual(trPaths, enPaths);
+    assert.equal(TRANSLATIONS.en.appName, 'Duru Sudoku');
+    assert.equal(TRANSLATIONS.tr.appName, 'Duru Sudoku');
     assert.equal(TRANSLATIONS.tr.difficulties.easy, 'Kolay');
     assert.equal(TRANSLATIONS.tr.difficulties.medium, 'Orta');
     assert.equal(TRANSLATIONS.tr.difficulties.hard, 'Zor');
