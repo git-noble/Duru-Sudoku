@@ -3,12 +3,18 @@
     "name": "Duru Sudoku",
     "slug": "duru-sudoku",
     "scheme": "durusudoku",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleLocalizations": [
+          "en",
+          "tr"
+        ]
+      }
     },
     "android": {
       "package": "com.durusudoku.app",
@@ -41,6 +47,19 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "supportsRTL": true,
+      "forcesRTL": false,
+      "eas": {
+        "projectId": "803ac90d-be74-4387-a149-3f1b2d9a3ab5"
+      }
+    },
+    "owner": "atilla-soylu"
   }
 }

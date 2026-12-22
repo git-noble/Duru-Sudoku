@@ -8,6 +8,7 @@ import {
   isCellActive,
   isCheckerboardAltBox,
   isSamePeer,
+  SAMURAI_ORIGINS,
   type GameMode,
 } from '@/engine/sudoku';
 import { useI18n } from '@/i18n/I18nContext';
@@ -55,7 +56,10 @@ export function SudokuBoard({
   const actualBoardSize = cellSize * gridSize;
   const needsScroll = actualBoardSize > boardSize + 4;
 
-  const digitFontSize = Math.max(13, Math.round(cellSize * (maxDigit > 9 && !useLetters ? 0.45 : 0.55)));
+  const digitFontSize = Math.max(
+    13,
+    Math.round(cellSize * (maxDigit > 9 && !useLetters ? 0.45 : 0.55))
+  );
   const noteFontSize = Math.max(6.5, Math.round(cellSize * (maxDigit > 9 ? 0.17 : 0.21)));
 
   const selectedValue = selectedCell !== null ? board[selectedCell] : 0;
@@ -64,6 +68,22 @@ export function SudokuBoard({
   const cols = useMemo(() => Array.from({ length: gridSize }, (_, c) => c), [gridSize]);
   const noteSlotWidth = maxDigit > 9 ? '25%' : '33.333%';
   const noteSlotHeight = maxDigit === 16 ? '25%' : '33.333%';
+
+  const standardBoxCols = useMemo(() => {
+    const lines: number[] = [];
+    for (let c = boxCols; c < gridSize; c += boxCols) {
+      lines.push(c);
+    }
+    return lines;
+  }, [boxCols, gridSize]);
+
+  const standardBoxRows = useMemo(() => {
+    const lines: number[] = [];
+    for (let r = boxRows; r < gridSize; r += boxRows) {
+      lines.push(r);
+    }
+    return lines;
+  }, [boxRows, gridSize]);
 
   const gridElement = (
     <View
@@ -117,55 +137,14 @@ export function SudokuBoard({
             if (isSelected && !isWrong) backgroundColor = theme.cellSelected;
             if (isSelected && isWrong) backgroundColor = theme.danger;
 
-            let borderTopWidth = 0;
-            let borderLeftWidth = 0;
-            let borderRightWidth = 0;
-            let borderBottomWidth = 0;
-            let borderTopColor = theme.gridCellBorder;
-            let borderLeftColor = theme.gridCellBorder;
-            let borderRightColor = theme.gridCellBorder;
-            let borderBottomColor = theme.gridCellBorder;
-
-            if (isSamurai) {
-              const topActive = row > 0 && isCellActive('samurai', (row - 1) * gridSize + col);
-              const leftActive = col > 0 && isCellActive('samurai', row * gridSize + (col - 1));
-              const rightActive =
-                col < gridSize - 1 && isCellActive('samurai', row * gridSize + (col + 1));
-              const bottomActive =
-                row < gridSize - 1 && isCellActive('samurai', (row + 1) * gridSize + col);
-
-              if (!topActive) {
-                borderTopWidth = 1.75;
-                borderTopColor = theme.gridOuterBorder;
-              }
-              if (!leftActive) {
-                borderLeftWidth = 1.75;
-                borderLeftColor = theme.gridOuterBorder;
-              }
-              if (!rightActive) {
-                borderRightWidth = 1.75;
-                borderRightColor = theme.gridOuterBorder;
-              } else {
-                const isBoxEdge = col % 3 === 2;
-                borderRightWidth = isBoxEdge ? 1.5 : 0.75;
-                borderRightColor = isBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
-              }
-              if (!bottomActive) {
-                borderBottomWidth = 1.75;
-                borderBottomColor = theme.gridOuterBorder;
-              } else {
-                const isBoxEdge = row % 3 === 2;
-                borderBottomWidth = isBoxEdge ? 1.5 : 0.75;
-                borderBottomColor = isBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
-              }
-            } else {
-              const isColBoxEdge = col % boxCols === boxCols - 1;
-              const isRowBoxEdge = row % boxRows === boxRows - 1;
-              borderRightWidth = col === gridSize - 1 ? 0 : isColBoxEdge ? 1.75 : 0.75;
-              borderBottomWidth = row === gridSize - 1 ? 0 : isRowBoxEdge ? 1.75 : 0.75;
-              borderRightColor = isColBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
-              borderBottomColor = isRowBoxEdge ? theme.gridBoxBorder : theme.gridCellBorder;
-            }
+            // Always use uniform integer 1px cell borders on Android/iOS/Web to avoid
+            // sub-pixel fractional border dropouts; thick box lines are drawn as solid overlays below.
+            const hasRightNeighbor = isSamurai
+              ? col < gridSize - 1 && isCellActive('samurai', row * gridSize + (col + 1))
+              : col < gridSize - 1;
+            const hasBottomNeighbor = isSamurai
+              ? row < gridSize - 1 && isCellActive('samurai', (row + 1) * gridSize + col)
+              : row < gridSize - 1;
 
             const textColor =
               isSelected && isWrong
@@ -196,14 +175,10 @@ export function SudokuBoard({
                     width: cellSize,
                     height: cellSize,
                     backgroundColor,
-                    borderTopWidth,
-                    borderLeftWidth,
-                    borderRightWidth,
-                    borderBottomWidth,
-                    borderTopColor,
-                    borderLeftColor,
-                    borderRightColor,
-                    borderBottomColor,
+                    borderRightWidth: hasRightNeighbor ? 1 : 0,
+                    borderBottomWidth: hasBottomNeighbor ? 1 : 0,
+                    borderRightColor: theme.gridCellBorder,
+                    borderBottomColor: theme.gridCellBorder,
                   },
                 ]}
               >
@@ -219,6 +194,8 @@ export function SudokuBoard({
 
                 {value > 0 ? (
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[
                       styles.digitText,
                       {
@@ -241,6 +218,8 @@ export function SudokuBoard({
                         ]}
                       >
                         <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
                           style={[
                             styles.noteText,
                             {
@@ -266,6 +245,85 @@ export function SudokuBoard({
           })}
         </View>
       ))}
+
+      {/* Continuous solid 2px box dividers (and Samurai sub-grid borders) */}
+      {isSamurai ? (
+        <View pointerEvents="none" style={styles.overlayLayer}>
+          {SAMURAI_ORIGINS.map(([sr, sc]) => {
+            const subSize = 9 * cellSize;
+            const left = sc * cellSize;
+            const top = sr * cellSize;
+            return (
+              <React.Fragment key={`${sr}-${sc}`}>
+                <View
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top,
+                    width: subSize,
+                    height: subSize,
+                    borderWidth: 2,
+                    borderColor: theme.gridOuterBorder,
+                  }}
+                />
+                {[3, 6].map((offset) => (
+                  <React.Fragment key={offset}>
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: (sc + offset) * cellSize - 1,
+                        top,
+                        width: 2,
+                        height: subSize,
+                        backgroundColor: theme.gridBoxBorder,
+                      }}
+                    />
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left,
+                        top: (sr + offset) * cellSize - 1,
+                        width: subSize,
+                        height: 2,
+                        backgroundColor: theme.gridBoxBorder,
+                      }}
+                    />
+                  </React.Fragment>
+                ))}
+              </React.Fragment>
+            );
+          })}
+        </View>
+      ) : (
+        <View pointerEvents="none" style={styles.overlayLayer}>
+          {standardBoxCols.map((colIndex) => (
+            <View
+              key={`v-${colIndex}`}
+              style={{
+                position: 'absolute',
+                left: colIndex * cellSize - 1,
+                top: 0,
+                width: 2,
+                height: actualBoardSize,
+                backgroundColor: theme.gridBoxBorder,
+              }}
+            />
+          ))}
+          {standardBoxRows.map((rowIndex) => (
+            <View
+              key={`h-${rowIndex}`}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: rowIndex * cellSize - 1,
+                width: actualBoardSize,
+                height: 2,
+                backgroundColor: theme.gridBoxBorder,
+              }}
+            />
+          ))}
+        </View>
+      )}
     </View>
   );
 
@@ -273,7 +331,12 @@ export function SudokuBoard({
     <View
       style={[
         styles.outerWrapper,
-        needsScroll ? { maxWidth: boardSize + 4, maxHeight: boardSize + 4 } : undefined,
+        needsScroll
+          ? {
+              width: Math.min(actualBoardSize + 4, boardSize + 4),
+              height: Math.min(actualBoardSize + 4, boardSize + 4),
+            }
+          : undefined,
       ]}
     >
       {needsScroll ? (
@@ -348,6 +411,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  overlayLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   selectionRing: {
     position: 'absolute',

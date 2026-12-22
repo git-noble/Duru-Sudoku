@@ -7,6 +7,17 @@ All notable changes to this project will be documented in this file.
 ### Planned
 - **TEMA Foundation (`TEMA Vakfı`) Donation Button (`$`)**: Add an optional charitable donation button/section in Settings & About to support **TEMA Vakfı** reforestation and environmental protection efforts (compliant with Google Play policies).
 
+## [v2.0.1] - 2026-12-22
+
+### Fixed
+- **Android Grid & Box Divider Rendering**: Replaced fractional per-cell borders (`0.75` / `1.75`) with uniform integer `1px` cell lines and continuous `2px` box-divider overlays across `9×9`, `12×12`, `16×16`, and `Samurai`, plus higher-contrast border colors.
+- **Android Bottom Number Pad & Multi-Size Layout**: Replaced `flex: 1` unclipped horizontal pad rows with deterministic wrapped percentage widths (`width: '100%'`, `flexWrap: 'wrap'`, `minWidth: 0`) so all digits (`1–9`, `1–9/A–C`, `1–9/A–G`) render cleanly without clipping.
+- **Tablet Split-Screen & Short Landscape Safety**: Tightened `16×16` side pad widths (`22.5%`), wrapped `sidePane` in a non-stretching `ScrollView`, set explicit `outerWrapper` scroll dimensions for `Samurai`/`16×16`, and added `adjustsFontSizeToFit` for numeric `10–16` symbols.
+
+### Added
+- **React Native Component & Layout Regression Tests**: Added `jest-expo` + `@testing-library/react-native` suite (`src/components/__tests__/TabletLayout.test.tsx`) and `docs/QE_TEST_PLAN.md`.
+- **Post-Mortem Workflow**: Added `.agents/skills/bug-post-mortem/SKILL.md` and Android native QE rules in `AGENTS.md`.
+
 ## [v2.0.0] - 2026-12-21
 
 ### Added

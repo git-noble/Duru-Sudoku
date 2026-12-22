@@ -39,3 +39,11 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Post-Mortem & Native Android QE Rules
+
+- **Whole-Codebase Sweep on Every Bug**: When any bug is reported, never fix only the single reported case. Audit every board mode (`9×9`, `12×12`, `16×16`, `Samurai`), orientation (portrait/landscape/split-screen), theme (`classic`/`ocean` × light/dark), and modal for the same root cause, and add generalized regression tests for all variants.
+- **Web ≠ Native Android**: Never rely on `react-native-web` screenshots alone to sign off Android layout or border rendering.
+- **Android-Safe Borders**: Never use fractional border widths (`0.75`, `1.5`, `1.75`) or asymmetric mixed-thickness per-cell borders on `SudokuBoard`; use integer `1px` inner cell dividers and continuous `2px` overlay lines for box dividers.
+- **Deterministic Multi-Button Layouts**: Multi-button pads (`ControlPanel`) and modal grids must use `width: '100%'`, `flexWrap: 'wrap'`, `minWidth: 0`, and explicit percentage widths summing `<= 100%` so Yoga never clips buttons off-screen.
+- **Nested Scroll Safety**: Any nested Android `ScrollView` (such as `16×16` or `Samurai` inside portrait `ScrollView`) must set `nestedScrollEnabled` and explicit viewport bounds.

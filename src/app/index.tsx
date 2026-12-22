@@ -343,7 +343,11 @@ export default function SudokuScreen() {
             />
           </View>
 
-          <View style={[styles.sidePane, { width: sidePaneWidth }]}>
+          <ScrollView
+            style={{ width: sidePaneWidth, flexGrow: 0, flexShrink: 0, maxHeight: '100%' }}
+            contentContainerStyle={styles.sidePane}
+            showsVerticalScrollIndicator={false}
+          >
             {statusMetrics}
             <ControlPanel
               mode={game.mode}
@@ -363,7 +367,7 @@ export default function SudokuScreen() {
               onHint={game.useHint}
               onEnterDigit={game.enterDigit}
             />
-          </View>
+          </ScrollView>
         </View>
       ) : (
         <ScrollView
@@ -397,7 +401,10 @@ export default function SudokuScreen() {
               mode={game.mode}
               layout="bottom"
               isTablet={isTablet}
-              containerWidth={width - (isTablet ? 56 : 24)}
+              containerWidth={Math.min(
+                width - (isTablet ? 56 : 24),
+                Math.max(boardSize + 4, 520)
+              )}
               notesMode={game.notesMode}
               canUndo={game.canUndo}
               isDisabled={game.isPaused || game.isCompleted}
@@ -582,6 +589,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sidePane: {
+    flexGrow: 1,
     gap: 16,
     justifyContent: 'center',
   },

@@ -668,7 +668,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   modeCard: {
-    width: '48.6%',
+    width: '48%',
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
@@ -735,6 +735,7 @@ const styles = StyleSheet.create({
   },
   segmentedBtn: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 11,
     borderRadius: 12,
     borderWidth: 1,
@@ -800,6 +801,7 @@ const styles = StyleSheet.create({
   },
   statsModeTab: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 7,
     paddingHorizontal: 4,
     borderRadius: 10,

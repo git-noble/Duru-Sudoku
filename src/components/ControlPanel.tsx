@@ -53,21 +53,35 @@ export function ControlPanel({
   const maxDigit = getModeConfig(mode).maxDigit;
 
   const sideCols = maxDigit === 16 ? 4 : 3;
-  const sideCellWidth = sideCols === 4 ? '23%' : '31.2%';
-  const sideAspectRatio = maxDigit === 16 ? 1.05 : maxDigit === 12 ? 1.28 : 1.05;
+  const sideCellWidth = sideCols === 4 ? '22.5%' : '30.8%';
+  const sideAspectRatio = maxDigit === 16 ? 1.12 : maxDigit === 12 ? 1.32 : 1.08;
 
-  const bottomWrapMode =
-    maxDigit > 9 || (!isSide && containerWidth < 440);
-  const bottomWrapWidth =
+  // Deterministic percentage-based grid for bottom pad so buttons never overflow off-screen on Android Yoga
+  const bottomColumns =
     maxDigit === 16
       ? containerWidth >= 520
-        ? '11.4%'
-        : '23%'
+        ? 8
+        : 4
       : maxDigit === 12
         ? containerWidth >= 460
-          ? '15.2%'
-          : '23%'
-        : '18%';
+          ? 6
+          : 4
+        : containerWidth >= 480
+          ? 9
+          : 5;
+
+  const bottomCellWidth =
+    bottomColumns === 9
+      ? '10.1%'
+      : bottomColumns === 8
+        ? '11.4%'
+        : bottomColumns === 6
+          ? '15.4%'
+          : bottomColumns === 5
+            ? '18.4%'
+            : '23.2%';
+
+  const isSingleRowNine = maxDigit === 9 && bottomColumns === 9;
 
   return (
     <View style={[styles.container, isSide ? styles.containerSide : styles.containerBottom]}>
@@ -151,7 +165,12 @@ export function ControlPanel({
           })}
         </View>
       ) : (
-        <View style={bottomWrapMode ? styles.padWrapBottom : styles.padRowBottom}>
+        <View
+          style={[
+            styles.padWrapBottom,
+            isSingleRowNine ? styles.padSingleRowAlign : styles.padMultiRowAlign,
+          ]}
+        >
           {digits.map((digit) => {
             const total = digitTotals[digit] ?? maxDigit;
             const remaining = Math.max(0, total - (digitCounts[digit] ?? 0));
@@ -166,11 +185,10 @@ export function ControlPanel({
                 accessibilityRole="button"
                 accessibilityLabel={symbol}
                 style={({ pressed }) => [
-                  bottomWrapMode
-                    ? [styles.padCellWrap, { width: bottomWrapWidth }]
-                    : styles.padCellBottom,
+                  styles.padCellWrap,
                   {
-                    height: isTablet ? (maxDigit > 9 ? 58 : 74) : maxDigit > 9 ? 48 : 54,
+                    width: bottomCellWidth,
+                    height: isTablet ? (maxDigit > 9 ? 58 : 70) : maxDigit > 9 ? 48 : 54,
                     backgroundColor: completed ? theme.surfaceAlt : theme.surface,
                     borderColor: theme.border,
                     opacity: isDisabled ? 0.5 : completed ? 0.42 : pressed ? 0.75 : 1,
@@ -287,11 +305,13 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   actionsRow: {
+    width: '100%',
     flexDirection: 'row',
     gap: 10,
   },
   actionBtn: {
     flex: 1,
+    minWidth: 0,
     borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
@@ -320,12 +340,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   padGrid: {
+    width: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
     justifyContent: 'space-between',
   },
   padCellSide: {
+    minWidth: 0,
     borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
@@ -336,26 +358,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     includeFontPadding: false,
   },
-  padRowBottom: {
-    flexDirection: 'row',
-    gap: 6,
-  },
   padWrapBottom: {
+    width: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 6,
+    rowGap: 6,
   },
-  padCellBottom: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
+  padSingleRowAlign: {
+    justifyContent: 'space-between',
+  },
+  padMultiRowAlign: {
     justifyContent: 'center',
-    gap: 1,
+    columnGap: 6,
   },
   padCellWrap: {
-    minWidth: 40,
+    minWidth: 0,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
